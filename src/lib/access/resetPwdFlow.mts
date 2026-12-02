@@ -21,6 +21,14 @@ import { ShopOwner } from '@axiumine/marketplace-common/models/MongoDB/ShopOwner
  * `resetPwd` as an object with `required: ['resetDateReq', 'resetHash']` under
  * `validationLevel: 'strict'` + `validationAction: 'error'`, so unsetting one member leaves a
  * document the validator rejects. The whole container is the only legal cleanup.
+ *
+ * `valid: undefined` is written out on purpose, and is the one key here that is a refusal rather than a
+ * path. Since koa-utils 12 a completed reset also sets an address-verified flag in the same `$set` that
+ * writes the password, at `account.email.valid` unless the map says otherwise — a path this schema does
+ * not have, which a strict validator would answer with a 500 on every reset. `undefined` is the
+ * documented way to write nothing, so a reset here changes the password and leaves the address exactly as
+ * verified, or unverified, as it was; activation stays the activation link's job. Leaving the key out
+ * would not mean the same: the flow would fall back to that default.
  */
 export const RESET_PWD_PATHS: IResetPwdPaths = {
   email: 'login.email',
@@ -30,7 +38,8 @@ export const RESET_PWD_PATHS: IResetPwdPaths = {
   resetHash: 'resetPwd.resetHash',
   deleted: 'deleted',
   disabled: 'disabled',
-  resetClear: ['resetPwd']
+  resetClear: ['resetPwd'],
+  valid: undefined
 }
 
 /**
@@ -48,7 +57,16 @@ export const RESET_PWD_PATHS: IResetPwdPaths = {
  * blocked account, so a parked shop owner would get silence where an approved one gets an email,
  * which is a state oracle on an address anyone can type into the form.
  */
-const flow = createResetPwdFlow({ model: ShopOwner, paths: RESET_PWD_PATHS })
+const flow = createResetPwdFlow({
+  model: ShopOwner,
+  paths: RESET_PWD_PATHS,
+  // ⚠️ `false`, not the package default. Since koa-utils 12 the flow ends the account's sessions itself when
+  // `revokeSessions` is left out, through `revokeUserSessions`: one Redis revoke mark per account id, which only
+  // koa-utils' own session check reads. This platform's check does not, and its sessions are keyed by tier as
+  // well as id — an id alone is what could match another collection's account. The revoke that counts is
+  // `revokeAllSessionsForAccount`, run by `endEverySession` once the flow has returned.
+  revokeSessions: false
+})
 
 /** Reset request: sends the link by email. Field name kept as-is, the clients already call it. */
 export const resetPwd = flow.resetPwd

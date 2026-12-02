@@ -56,9 +56,18 @@ describe('resetPwdFlowUser', () => {
   })
 
   it('passes the customer path map, and nothing but it', () => {
-    expect(Object.keys(RESET_PWD_PATHS_USER)).toHaveLength(8)
+    expect(Object.keys(RESET_PWD_PATHS_USER)).toHaveLength(9)
     expect(RESET_PWD_PATHS_USER).toEqual(EXPECTED_RESET)
     expect(createResetPwdFlow.mock.calls[0][0].paths).toEqual(EXPECTED_RESET)
+  })
+
+  // ⚠️ Two refusals of koa-utils 12 defaults; see the shop-owner suite for why each is pinned. `valid` must be an
+  // own key with no value, because `toEqual` above reads an absent key and an `undefined` one as the same thing.
+  it('refuses the two koa-utils 12 defaults: no address-verified write, no package session revoke', () => {
+    expect(Object.hasOwn(RESET_PWD_PATHS_USER, 'valid')).toBe(true)
+    expect(RESET_PWD_PATHS_USER.valid).toBeUndefined()
+    expect(createResetPwdFlow.mock.calls[0][0].paths).toBe(RESET_PWD_PATHS_USER)
+    expect(createResetPwdFlow.mock.calls[0][0].revokeSessions).toBe(false)
   })
 
   // ⚠️ The mailer is the whole reason this module is not one line. koa-utils' `sendEmailReset`

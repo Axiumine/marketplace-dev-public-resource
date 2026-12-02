@@ -235,10 +235,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@axiumine/koa-utils@npm:^9.3.0":
-  version: 9.3.0
-  resolution: "@axiumine/koa-utils@npm:9.3.0"
+"@axiumine/koa-utils@npm:^12.0.0":
+  version: 12.0.0
+  resolution: "@axiumine/koa-utils@npm:12.0.0"
   peerDependencies:
+    "@aws-sdk/client-s3": <4
+    "@aws-sdk/s3-request-presigner": <4
     "@gltf-transform/core": <5
     "@gltf-transform/extensions": <5
     "@gltf-transform/functions": <5
@@ -255,6 +257,7 @@ __metadata:
     mariadb: <4
     meshoptimizer: <2
     mongoose: <10
+    mupdf: <2
     pg: <9
     redis: <7
     reflect-metadata: <0.3
@@ -262,6 +265,10 @@ __metadata:
     sequelize-typescript: <3
     sharp: <1
   peerDependenciesMeta:
+    "@aws-sdk/client-s3":
+      optional: true
+    "@aws-sdk/s3-request-presigner":
+      optional: true
     "@gltf-transform/core":
       optional: true
     "@gltf-transform/extensions":
@@ -294,6 +301,8 @@ __metadata:
       optional: true
     mongoose:
       optional: true
+    mupdf:
+      optional: true
     pg:
       optional: true
     redis:
@@ -306,7 +315,7 @@ __metadata:
       optional: true
     sharp:
       optional: true
-  checksum: 10c0/cc649893e714c58c7414f7a624b51b94270c5bacd1c38ef2f3eed2ee93eaab24606c2cd9f167c5281cbfff95d992a1affec9b515b9355cead326900d3c559d53
+  checksum: 10c0/67dfdde68cc8818ed1efb3ef686cfa361eae965029839ac397c154a161279a67fe7ea377c733ba36138c1d36ec356b79af7c8e495e3b73c02830c00478658efe
   languageName: node
   linkType: hard
 
@@ -6107,7 +6116,7 @@ __metadata:
     "@apollo/server": "npm:^5.5.1"
     "@as-integrations/koa": "npm:^3.0.0"
     "@axiumine/eslint-config-be": "npm:^2.0.2"
-    "@axiumine/koa-utils": "npm:^9.3.0"
+    "@axiumine/koa-utils": "npm:^12.0.0"
     "@axiumine/marketplace-common": "npm:^4.6.0"
     "@eslint/eslintrc": "npm:^3.3.6"
     "@eslint/js": "npm:^10.0.1"

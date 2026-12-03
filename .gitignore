@@ -10,7 +10,8 @@ dist/
 # Yarn 4: local install state and cache. The project .yarnrc.yml, unlike .yarnrc above,
 # is committed on purpose and holds no credential; the negation keeps a global ignore
 # of that name from hiding it.
-.yarn/
+.yarn/*
+!.yarn/patches/
 .pnp.*
 !.yarnrc.yml
 uploads/

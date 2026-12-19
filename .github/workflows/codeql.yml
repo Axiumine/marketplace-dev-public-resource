@@ -27,9 +27,10 @@ permissions: read-all
 jobs:
   analyze:
     name: Analyze JavaScript and TypeScript
-    # The organisation's own self-hosted runners, any of them (owner, 2026-11-28, ADR-061).
-    # Never a GitHub-hosted label.
-    runs-on: [self-hosted, Linux, X64]
+    # The organisation's `app1` runner (labels `app1`, `codeql`) for this repository's own events.
+    # A pull request from a fork runs on a GitHub-hosted runner, so fork code never reaches it.
+    # Replaces the [self-hosted, Linux, X64] list of ADR-061.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-latest"]') || fromJSON('["app1","codeql"]') }}
     permissions:
       security-events: write
       contents: read

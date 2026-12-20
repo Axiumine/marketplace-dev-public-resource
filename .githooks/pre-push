@@ -136,7 +136,9 @@ fi
 # `semgrep:ci` is the --error variant of `yarn semgrep`: exit 1 on any finding,
 # plus a SARIF at semgrep.sarif (gitignored). Every rule is vendored under
 # semgrep/ and the container runs --network none, so the verdict is offline and
-# reproducible — the pinned image tag is the only moving part.
+# reproducible — the pinned image (tag and digest, in scripts/semgrep-docker.sh) is the
+# only moving part. The wrapper also picks the container user: the hardened org runner
+# runs ROOTLESS Docker, where the host user is root inside the container.
 #
 # ⚠️ This is NOT the same scan as Qodana's SAST. Qodana runs JetBrains
 # inspections over the whole tree; this runs the semgrep registry packs plus
@@ -186,15 +188,21 @@ else
 		semgrep_block 'docker daemon not reachable.' \
 			'sudo systemctl start docker'
 
-	# Read the tag out of the yarn script rather than hard-coding it here, the same
-	# way the Qodana gate reads its linter out of qodana.yaml: bumping the engine in
-	# one place must not leave this hook checking for an image no scan uses.
-	SEMGREP_IMAGE="$(grep -oE 'semgrep/semgrep:[0-9][0-9.]*' package.json | head -n 1 || true)"
+	# Read the pin out of scripts/semgrep-docker.sh rather than hard-coding it here, the
+	# same way the Qodana gate reads its linter out of qodana.yaml: bumping the engine in
+	# one place must not leave this hook checking for an image no scan uses. The wrapper
+	# is also what `yarn semgrep:ci` runs, so the hook, the scripts and CI share one pin.
+	[ -x scripts/semgrep-docker.sh ] ||
+		semgrep_block 'scripts/semgrep-docker.sh is missing or not executable — it runs the pinned image.' \
+			'git checkout scripts/semgrep-docker.sh' \
+			'chmod 755 scripts/semgrep-docker.sh'
+
+	SEMGREP_IMAGE="$(grep -oE 'semgrep/semgrep:[0-9][0-9.]*@sha256:[0-9a-f]{64}' scripts/semgrep-docker.sh | head -n 1 || true)"
 
 	[ -n "$SEMGREP_IMAGE" ] ||
-		semgrep_block "no 'semgrep/semgrep:<version>' image found in the package.json scripts." \
-			'# restore the semgrep scripts, then push again:' \
-			'git checkout package.json'
+		semgrep_block "no 'semgrep/semgrep:<version>@sha256:<digest>' image found in scripts/semgrep-docker.sh." \
+			'# restore the wrapper, then push again:' \
+			'git checkout scripts/semgrep-docker.sh'
 
 	# The container would be pulled on demand. Blocking instead keeps a slow or
 	# unreachable Docker Hub from turning into a failed push: one explicit pull per

@@ -9,6 +9,8 @@
 #   the same, and MONGO_TEST_DB    a MongoDB replica set with the two MONGO_TEST_* users, and the marketplace-db-setup
 #   in the `env` template          checkout whose migrations the suite replays
 #   test/migrations.test.mjs       the MongoDB replica set alone
+#   initClamScan( in src/          a ClamAV daemon on a unix socket under $RUNNER_TEMP, named by CLAMD_SOCKET: no runner
+#                                  needs a daemon of its own
 #
 # Every password is made here and dies with the containers. Ports are on 127.0.0.1, drawn from 12000-12999 (the range a
 # hardened runner opens) and drawn again when one is taken, because several jobs can share a host.
@@ -16,11 +18,13 @@ set -euo pipefail
 
 MONGO_IMAGE='mongo:8.0@sha256:4a4ab5d4834207389e0d7270fac988e21ffedccecba77991a552f755df229907'
 REDIS_IMAGE='redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe'
+# 1.4: ClamAV 1.5 does not start under a rootless daemon on a host that carries the distribution's AppArmor profiles for it.
+CLAMAV_IMAGE='clamav/clamav:1.4@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b'
 
 prefix="ci-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}-$(printf '%s' "${RUNNER_NAME:?}" | tr -c 'A-Za-z0-9_.-' '-')"
 
 if [ "${1:-}" = down ]; then
-	docker rm -f "$prefix-mongo" "$prefix-redis" > /dev/null 2>&1 || true
+	docker rm -f "$prefix-mongo" "$prefix-redis" "$prefix-clamd" > /dev/null 2>&1 || true
 	[ "${CI_DOTENV:-}" != 1 ] || rm -f .env
 	exit 0
 fi
@@ -53,7 +57,7 @@ setting() {
 wait_for() {
 	local container="$1" what="$2" _
 	shift 2
-	for _ in $(seq 1 60); do
+	for _ in $(seq 1 180); do
 		"$@" > /dev/null 2>&1 && return 0
 		sleep 1
 	done
@@ -180,6 +184,25 @@ done
 mkdir -p "${RUNNER_TEMP:?}/upload" "${RUNNER_TEMP:?}/static"
 setting UPLOAD_DIR "$RUNNER_TEMP/upload"
 setting STATIC_FOLDER "$RUNNER_TEMP/static"
+
+# The image carries its own signature database. The daemon needs no network: it answers on a socket in a folder of the job.
+if grep -rq 'initClamScan(' src; then
+	socket_dir="${RUNNER_TEMP:?}/clamd"
+	mkdir -p "$socket_dir"
+	docker run -d --name "$prefix-clamd" --network none -v "$socket_dir:/socket" --entrypoint sh "$CLAMAV_IMAGE" -c '
+		printf "%s\n" "LocalSocket /socket/clamd.ctl" "LocalSocketMode 666" "User root" > /tmp/ci-clamd.conf
+		exec clamd --foreground --config-file=/tmp/ci-clamd.conf' > /dev/null
+	clamd_answers() {
+		python3 -I -c 'import socket, sys
+peer = socket.socket(socket.AF_UNIX)
+peer.settimeout(5)
+peer.connect(sys.argv[1])
+peer.sendall(b"zPING\0")
+sys.exit(0 if peer.recv(16).startswith(b"PONG") else 1)' "$socket_dir/clamd.ctl"
+	}
+	wait_for "$prefix-clamd" 'clamd never answered' clamd_answers
+	setting CLAMD_SOCKET "$socket_dir/clamd.ctl"
+fi
 
 $mongo || exit 0
 

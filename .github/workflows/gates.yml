@@ -19,8 +19,8 @@
 # The suites that need real datastores get throwaway ones from .github/tools/ci-datastores.sh: a MongoDB replica set with the
 # MONGO_TEST_* users, a three-master Redis cluster with an ACL user held to `marketplaceDev:itest:`, and the
 # marketplace-db-setup checkout whose migrations the services replay. So coverage and mutation run in full in every package.
-# The two `*-authenticated-resource` services also need clamd on the runner, at /var/run/clamav/clamd.ctl (the path
-# @axiumine/koa-utils fixes): no job provides it.
+# marketplace-dev-authenticated-resource and marketplace-dev-admin-authenticated-resource also need clamd on the runner, at
+# /var/run/clamav/clamd.ctl (the path @axiumine/koa-utils fixes): no job provides it.
 name: Gates
 
 on:

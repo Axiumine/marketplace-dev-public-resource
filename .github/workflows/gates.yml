@@ -11,6 +11,7 @@
 #
 # Jobs:
 #   gates            every pull request, every push to main and every `v*` tag.
+#                    On a tag it runs without mutation or the contract test.
 #   scorecard-floor  every pull request and push to main: scores the repository on GitHub against .scorecard-floor. Not a
 #                    required check.
 #   qodana           a `v*` tag only, after `gates`.
@@ -18,6 +19,8 @@
 # The suites that need real datastores get throwaway ones from .github/tools/ci-datastores.sh: a MongoDB replica set with the
 # MONGO_TEST_* users, a three-master Redis cluster with an ACL user held to `marketplaceDev:itest:`, and the
 # marketplace-db-setup checkout whose migrations the services replay. So coverage and mutation run in full in every package.
+# The two `*-authenticated-resource` services also need clamd on the runner, at /var/run/clamav/clamd.ctl (the path
+# @axiumine/koa-utils fixes): no job provides it.
 name: Gates
 
 on:
@@ -152,11 +155,12 @@ jobs:
           if-no-files-found: error
 
       - name: Gate 7 - mutation score 100 (yarn test:mutation)
-        if: steps.scripts.outputs.mutation == 'true'
+        # Not on a tag: its commit was gated on main, and the tag runs this job for the Qodana scan that needs it.
+        if: steps.scripts.outputs.mutation == 'true' && !startsWith(github.ref, 'refs/tags/v')
         run: yarn test:mutation
 
       - name: Gate 8 - exports map exhaustive (yarn test:contract)
-        if: steps.scripts.outputs.contract == 'true'
+        if: steps.scripts.outputs.contract == 'true' && !startsWith(github.ref, 'refs/tags/v')
         run: yarn test:contract
 
       - name: Remove the datastores

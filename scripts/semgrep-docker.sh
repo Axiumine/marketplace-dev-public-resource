@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the pinned Semgrep image on the working tree: scripts/semgrep-docker.sh scan --config semgrep/ src
-# This is the one place the image is pinned (tag AND digest). `yarn semgrep`, `yarn semgrep:ci` and the
-# pre-push gate all go through it; bumping the engine means editing IMAGE below and nothing else.
+# This is the one place the image is pinned (tag AND digest). `yarn semgrep` and `yarn semgrep:ci` (the SAST
+# gate of gates.yml) both go through it; bumping the engine means editing IMAGE below and nothing else.
 #
 # -u: on a ROOTLESS Docker daemon (the hardened org runner pcgio-org-ci) the host user is root inside the
 # container, so the container user must be 0:0 to write the bind mount (semgrep.sarif). On a rootful daemon

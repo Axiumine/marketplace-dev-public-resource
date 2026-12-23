@@ -1,11 +1,11 @@
 # CodeQL — the only static-analysis tool OpenSSF Scorecard's SAST check actually
 # recognises for TypeScript.
 #
-# ⚠️ This does NOT replace the semgrep gate in .githooks/pre-push. Scorecard's SAST
+# ⚠️ This does NOT replace the semgrep gate of gates.yml. Scorecard's SAST
 # check matches tool names, never scan results: it looks for the literal
 # `github/codeql-action/analyze` step (or sonar/snyk/pysa/qodana/hadolint), and has no
 # entry for semgrep and no "a SARIF was uploaded" path at all. The vendored semgrep
-# rules keep running locally before every push, where they always ran; this workflow
+# rules keep running in that gate; this workflow
 # exists alongside them, for the bug classes CodeQL's dataflow engine reaches and a
 # pattern matcher does not.
 #

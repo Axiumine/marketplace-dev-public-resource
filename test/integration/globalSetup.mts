@@ -28,7 +28,9 @@ const require = createRequire(import.meta.url)
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 // test/integration -> service root -> dev/ -> BEs/
-const MIGRATIONS_DIR = path.resolve(here, '../../../../marketplace-db-setup/migrations')
+// CI has no such layout, and names its own checkout of marketplace-db-setup instead (.github/tools/ci-datastores.sh).
+const DB_SETUP_DIR = process.env.MARKETPLACE_DB_SETUP_DIR ?? path.resolve(here, '../../../../marketplace-db-setup')
+const MIGRATIONS_DIR = path.join(DB_SETUP_DIR, 'migrations')
 
 type Migration = { up: (db: unknown) => Promise<void> }
 

@@ -1,53 +1,30 @@
-# The platform's own gates, run on GitHub — the second caller of the gates the
-# .githooks/ hooks run locally (ADR-055).
+# The platform's own gates, run on GitHub (ADR-055). They are the gates: the .githooks/ hooks run only fast checks (the main
+# branch and secret guards, lint on the staged files, types), so nothing here is repeated on a developer's machine.
 #
-# ⚠️ This workflow exists for one path only: a pull request merged in the browser.
-# Every other gate on this platform is a local git hook, and a merge performed on
-# github.com runs no hook at all — so before this file, a Dependabot pull request
-# merged with the green button reached main having passed nothing (RISK_REGISTER R63).
-# `required_status_checks` on main names the `gates` job below, which is why the job
-# id must not be renamed: the branch protection rule on all seventeen repositories
-# refers to it by that exact string.
+# `required_status_checks` on main names the `gates` job below, which is why the job id must not be renamed: the branch
+# protection rule on all seventeen repositories refers to it by that exact string.
 #
 # ⚠️ YAML forbids tabs.
 #
-# ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: Scorecard's
-# Pinned-Dependencies check grades this file too, and a tag is mutable.
+# ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: Scorecard's Pinned-Dependencies check grades this file too, and a tag
+# is mutable.
 #
-# Six of the eight pre-push gates run here, in the hook's own order. The two that
-# do not:
+# Jobs:
+#   gates            every pull request, every push to main and every `v*` tag.
+#   scorecard-floor  every pull request and push to main: scores the repository on GitHub against .scorecard-floor. Not a
+#                    required check.
+#   qodana           a `v*` tag only, after `gates`.
 #
-#   Qodana    — needs a JetBrains Cloud token this repository does not hold. It stays
-#               a local-only gate; the hook is still the only place it runs.
-#   scorecard — has its own workflow (scorecard.yml) and grades the repository rather
-#               than a diff, so running it per pull request would say nothing new.
-#
-# ⚠️ And one gate runs here in a weaker form, in ten of the fourteen packages. In the
-# nine backend services `yarn test:cov` runs two vitest projects, and the `integration`
-# one is not hermetic: it needs the platform's MongoDB replica set with the MONGO_TEST_*
-# users provisioned, its Redis with the ACL that grants the `marketplaceDev:itest:`
-# namespace, and the sibling marketplace-db-setup checkout, whose migrations its
-# globalSetup replays to get the real $jsonSchema validators. None of the three exists on
-# a runner, and the credentials are read from a file that is never committed.
-# marketplace-db-setup is the tenth, for the same reason in a different shape:
-# test/migrations.test.mjs replays the real migrations against the real replica set and
-# skips itself when there is none, which leaves the suite green and the report twenty
-# statements and six functions short. So a package that cannot measure coverage on a
-# runner declares the hermetic subset as `test:unit`, this job runs that instead, and the
-# 100%-on-four-metrics coverage gate stays local, where the datastores are. Everywhere
-# else `yarn test:cov` runs in full. The mutation gate needed the same treatment one step
-# later: db-setup's `mutate` covers migrations/**, which migrate-mongo replays against a
-# real database or not at all, so 60 of its 943 mutants came back survived and the gate
-# read 85.68 against a break threshold of 100. A package in that position declares
-# `test:mutation:ci` — the same config with the database-only patterns dropped — and that
-# is what runs here. ADR-055 §Risks records both residues; they are the part of R63 this
-# workflow does not close.
+# The suites that need real datastores get throwaway ones from .github/tools/ci-datastores.sh: a MongoDB replica set with the
+# MONGO_TEST_* users, a three-master Redis cluster with an ACL user held to `marketplaceDev:itest:`, and the
+# marketplace-db-setup checkout whose migrations the services replay. So coverage and mutation run in full in every package.
 name: Gates
 
 on:
   pull_request:
   push:
     branches: ['main']
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -121,42 +98,18 @@ jobs:
         id: scripts
         run: |
           has() { node -p "Boolean(require('./package.json').scripts['$1'])"; }
-          # A package that cannot measure coverage on a runner declares the hermetic subset
-          # as `test:unit`, and that declaration is what is read here — not a list of service
-          # names, and not a grep of the vitest config. The grep came first and was wrong:
-          # marketplace-db-setup's config is `vitest.config.mjs` and names no projects at all,
-          # so `name: 'integration'` in `vitest.config.mts` matched nothing and put its coverage
-          # gate on a runner with no MongoDB, twenty statements short of its own threshold.
-          if [ "$(has test:unit)" = true ]; then
-            coverage=unit
-          else
-            coverage=full
-          fi
-          # The mutation gate has the same shape and needed it one gate later. A package whose
-          # mutants cannot all be killed without a datastore declares `test:mutation:ci`, and that
-          # is what runs. Only marketplace-db-setup declares one: only its `mutate` covers files a
-          # real database replays, because the nine services already point Stryker at a unit-only
-          # vitest config, so nothing of theirs was ever in this position.
-          if [ "$(has test:mutation:ci)" = true ]; then
-            mutation=ci
-          elif [ "$(has test:mutation)" = true ]; then
-            mutation=full
-          else
-            mutation=none
-          fi
           {
             echo "lint=$(has lint:check)"
             echo "typecheck=$(has typecheck)"
-            echo "mutation=$mutation"
-            echo "coverage=$coverage"
+            echo "mutation=$(has test:mutation)"
+            echo "contract=$(has test:contract)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Gate 1 - SAST (yarn semgrep:ci)
         run: yarn semgrep:ci
 
-      # The hook's trivy invocation, flag for flag. --skip-dirs .stryker-tmp is
-      # load-bearing there and harmless here; the named db cache volume is not
-      # reproduced: state shared between jobs is the one input a pull request could choose.
+      # --skip-dirs .stryker-tmp and .qodana leave local tool output out. No database cache volume: state shared
+      # between jobs is the one input a pull request could choose.
       - name: Gate 2 - dependency advisories (trivy)
         run: |
           docker run --rm \
@@ -180,25 +133,169 @@ jobs:
         if: steps.scripts.outputs.typecheck == 'true'
         run: yarn typecheck
 
+      # Only the packages whose suites need one get a datastore; the script reads that from the package itself.
+      - name: Start the datastores the suites need
+        run: .github/tools/ci-datastores.sh up
+
       - name: Gate 6 - coverage, 100% on every metric (yarn test:cov)
-        if: steps.scripts.outputs.coverage == 'full'
         run: yarn test:cov
 
-      # The nine services and marketplace-db-setup, and not a lowered threshold — a
-      # different gate, named
-      # as such. The coverage threshold is untouched and the hook still enforces it.
-      - name: Gate 6 - unit suite, no coverage gate (yarn test:unit)
-        if: steps.scripts.outputs.coverage == 'unit'
-        run: yarn test:unit
+      # The Qodana job of a release reads this report (qodana.yaml holds coverage at 100). An lcov file holds paths and hit
+      # counts, no secret.
+      - name: Keep the coverage report for Qodana
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Gate 7 - mutation score 100 (yarn test:mutation)
-        if: steps.scripts.outputs.mutation == 'full'
+        if: steps.scripts.outputs.mutation == 'true'
         run: yarn test:mutation
 
-      # marketplace-db-setup only: 582 of its 943 mutants, the ones whose killers do not
-      # need MongoDB. The break threshold is still 100 and nothing is excused — the
-      # database-only patterns are dropped from `mutate`, and `.githooks/pre-push` still
-      # runs the full config against the replica set the workstation has.
-      - name: Gate 7 - mutation score 100 on the hermetic subset (yarn test:mutation:ci)
-        if: steps.scripts.outputs.mutation == 'ci'
-        run: yarn test:mutation:ci
+      - name: Gate 8 - exports map exhaustive (yarn test:contract)
+        if: steps.scripts.outputs.contract == 'true'
+        run: yarn test:contract
+
+      - name: Remove the datastores
+        if: always()
+        run: .github/tools/ci-datastores.sh down
+
+  # The floor of .scorecard-floor (ADR-054). It was a pre-push gate. It scores the repository as GitHub holds it, not the diff of
+  # a pull request. Not a required check: a red run reports a floor that fell.
+  scorecard-floor:
+    name: scorecard-floor
+    if: github.ref_type != 'tag'
+    runs-on: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["self-hosted","Linux","X64"]') }}
+    timeout-minutes: 15
+    permissions: read-all
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Score the repository
+        env:
+          GITHUB_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -e GITHUB_AUTH_TOKEN \
+            ghcr.io/ossf/scorecard:v5.7.0@sha256:70b14bcf41b0a1dda48742257a95bf284f81a6dca866e5c96e3f533bb102666f \
+            --repo="github.com/$GITHUB_REPOSITORY" --format=json > "$RUNNER_TEMP/scorecard.json"
+
+      - name: Hold the floor
+        run: python3 -I .github/tools/scorecard-floor.py "$RUNNER_TEMP/scorecard.json" .scorecard-floor
+
+  # Qodana runs once per release, here (owner, 2026-12-23): the inspections, the license audit and the coverage thresholds of
+  # qodana.yaml, on a tag `v*`, after the gates. A separate job, because it holds the `id-token`: it runs no package code (no
+  # test, no script). QODANA_TOKEN is read from the owner's Infisical with the job's GitHub OIDC token, from the folder named
+  # after the repository. No pull request starts it, so it never runs for Dependabot.
+  qodana:
+    name: qodana
+    needs: gates
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # An earlier scan may have left an `.idea` here that the runner's own user may not delete, and the checkout then fails.
+      # Root of a container may delete it: that one folder, no network.
+      - name: Remove what an earlier scan left in the checkout
+        run: |
+          if [ -e .idea ] && ! rm -rf .idea 2> /dev/null; then
+            docker run --rm --network none --user 0:0 -v "$GITHUB_WORKSPACE:/work" \
+              busybox:1.37.0-musl@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d rm -rf /work/.idea
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Keep tool state inside the job
+        run: |
+          {
+            echo "COREPACK_HOME=$RUNNER_TEMP/corepack"
+            echo "YARN_GLOBAL_FOLDER=$RUNNER_TEMP/yarn"
+            echo "npm_config_cache=$RUNNER_TEMP/npm"
+          } >> "$GITHUB_ENV"
+
+      - name: Install corepack
+        run: |
+          cp .github/tools/package.json .github/tools/package-lock.json "$RUNNER_TEMP/"
+          npm ci --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/node_modules/.bin/corepack" enable --install-directory "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Fetch the coverage report of the gates
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-lcov
+          path: coverage
+
+      # The CLI, pinned by version and SHA-256.
+      - name: Install the Qodana CLI
+        run: |
+          set -euo pipefail
+          version='v2026.3.3'
+          sha256='ff11e085677c62441c70f52d40537f2ec30f3c53786debc3ae71f8f1921bfbaf'
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/qodana.tar.gz" "https://github.com/JetBrains/qodana-cli/releases/download/$version/qodana_linux_x86_64.tar.gz"
+          echo "$sha256  $RUNNER_TEMP/qodana.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/qodana.tar.gz" -C "$RUNNER_TEMP/bin" qodana
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # The Infisical settings are on this step alone: nothing that ran before it could see them.
+      - name: Scan with Qodana
+        id: qodana
+        env:
+          INFISICAL_URL: ${{ secrets.INFISICAL_URL }}
+          INFISICAL_CA_CERTS: ${{ secrets.INFISICAL_CA_CERTS }}
+          INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
+          INFISICAL_PROJECT_ID: ${{ vars.INFISICAL_PROJECT_ID }}
+          INFISICAL_ENVIRONMENT: ${{ vars.INFISICAL_ENVIRONMENT }}
+          XDG_CACHE_HOME: ${{ runner.temp }}/xdg-cache
+          XDG_CONFIG_HOME: ${{ runner.temp }}/xdg-config
+          REPOSITORY_FOLDER: /${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          QODANA_TOKEN="$(python3 -I .github/tools/read-infisical-secret.py QODANA_TOKEN)"
+          echo "::add-mask::$QODANA_TOKEN"
+          export QODANA_TOKEN
+          # Under rootless Docker, root in the container is the runner's own user; the default user could not write the
+          # results. Under a rootful daemon the default is right, and root would leave root-owned files behind.
+          user=()
+          if docker info --format '{{.SecurityOptions}}' 2> /dev/null | grep -q 'name=rootless'; then
+            user=(--user 0:0)
+          fi
+          qodana scan --run-promo true --coverage-dir coverage "${user[@]}" \
+            --results-dir "$RUNNER_TEMP/qodana-results" --cache-dir "$RUNNER_TEMP/qodana-cache"
+
+      # The place of each finding, and nothing of what it found: the log is public.
+      - name: Name the findings
+        if: ${{ failure() && steps.qodana.outcome == 'failure' }}
+        run: python3 -I .github/tools/print-qodana-findings.py "$RUNNER_TEMP/qodana-results"
+
+      # ⚠️ Keep last. The linter leaves `.idea` files the next checkout into this folder may not delete. Never fails the job.
+      - name: Remove what the scan left in the checkout
+        if: ${{ always() }}
+        run: |
+          image="$(sed -n 's/^image: //p' qodana.yaml 2> /dev/null)" || true
+          if [ -n "$image" ] && [ -e .idea ]; then
+            docker run --rm --network none --user 0:0 --entrypoint rm -v "$GITHUB_WORKSPACE:/work" "$image" -rf /work/.idea ||
+              echo '::warning::.idea could not be removed: the next checkout on this runner may fail'
+          fi

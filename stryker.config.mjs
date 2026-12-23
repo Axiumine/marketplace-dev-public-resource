@@ -34,7 +34,7 @@ export default {
   concurrency: process.env.CI ? availableParallelism() : 28,
   timeoutMS: 60000,
   // Mutation score is a push gate — see COVERAGE.md. `break` fails the run (exit 1)
-  // below this score, which is what the pre-push hook keys off. Raise it as tests
+  // below this score, which is what the CI gate keys off. Raise it as tests
   // improve; never lower it to make a run pass.
   thresholds: { high: 100, low: 95, break: 100 },
   /**

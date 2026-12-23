@@ -13,11 +13,9 @@ Tier/concern split, port table, terminology, auth model live there. Not here.
 
 ## ⚠️ NEVER run the mutation gate by hand
 
-`yarn test:mutation` is **hook-only** — it runs when `pre-push` calls it and at no other time: not to
-check a change, not before a commit, not on one file, not to confirm a survivor is fixed, and never via
-`stryker` directly. Why, and how to answer a survivor: [`REPO.md`](./REPO.md).
-⚠️ Since ADR-055 the script has a second caller, `.github/workflows/gates.yml`, which runs it on
-every pull request — two callers, both automated, and a hand is neither.
+`yarn test:mutation` is **CI-only** — `.github/workflows/gates.yml` runs it and no git hook does: not to check
+a change, not before a commit, not on one file, not to confirm a survivor is fixed, and never via `stryker`
+directly. Why, and how to answer a survivor: [`REPO.md`](./REPO.md).
 
 ## Rules
 
@@ -25,7 +23,7 @@ every pull request — two callers, both automated, and a hand is neither.
 - Merged → delete branch: `git branch -d <slug>`. `-d` only. `-D` never.
 - **Push-on-request:** no `git push` unless the user asked for it in that message.
 - **Never lower a coverage or mutation threshold, and never remove a gate.** Threshold miss → write the
-  missing test. Bypasses (`SKIP_QODANA=1`, `--no-verify`) are gate removals: use only when the user says so.
+  missing test. Bypasses (`--no-verify`) are gate removals: use only when the user says so.
 - Two spaces, not tabs. Prettier alone enforces it (`useTabs: false`, `tabWidth: 2`); eslint has no indent rule on the tree.
 - English only — identifiers, comments, fixtures. No exception.
 - `osv-scanner.toml` ignores `GHSA-vfj7-8cjw-p6xm` (braces, dev toolchain only) until 2027-01-15 under ADR-057. The entry expires on purpose, so the Scorecard Vulnerabilities check fails again then; delete it as soon as a patched braces exists.

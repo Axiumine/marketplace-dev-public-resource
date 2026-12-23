@@ -76,7 +76,7 @@ if $mongo; then
 		exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/keyfile --bind_ip_all'
 	for attempt in $(seq 1 10); do
 		port=$((12000 + RANDOM % 1000))
-		docker run -d --name "$prefix-mongo" -p "127.0.0.1:$port:27017" --entrypoint bash "$MONGO_IMAGE" -c "$boot" > /dev/null && break
+		docker run -d --name "$prefix-mongo" -p "127.0.0.1:$port:27017" -e GLIBC_TUNABLES=glibc.pthread.rseq=1 --entrypoint bash "$MONGO_IMAGE" -c "$boot" > /dev/null && break
 		docker rm -f "$prefix-mongo" > /dev/null 2>&1 || true
 		if [ "$attempt" = 10 ]; then
 			echo 'ci-datastores: MongoDB did not start on any port' >&2

@@ -124,17 +124,18 @@ new_password
 admin_password="$value"
 for attempt in $(seq 1 10); do
 	base=$((12000 + (RANDOM % 99) * 10))
-	docker run -d --name "$prefix-redis" \
+	# The password goes in through the environment: an argument would stay in the process list of the host for the whole job.
+	REDIS_ADMIN_PASSWORD="$admin_password" docker run -d --name "$prefix-redis" -e REDIS_ADMIN_PASSWORD \
 		-p "127.0.0.1:$((base + 1)):$((base + 1))" -p "127.0.0.1:$((base + 2)):$((base + 2))" -p "127.0.0.1:$((base + 3)):$((base + 3))" \
 		"$REDIS_IMAGE" sh -c '
 			for i in 1 2 3; do
 				port=$(($0 + i))
 				redis-server --port "$port" --bind 0.0.0.0 --protected-mode no --cluster-enabled yes --cluster-announce-ip 127.0.0.1 \
 					--cluster-config-file "/data/nodes-$port.conf" --cluster-node-timeout 5000 --appendonly no --save "" \
-					--requirepass "$1" --masterauth "$1" &
+					--requirepass "$REDIS_ADMIN_PASSWORD" --masterauth "$REDIS_ADMIN_PASSWORD" &
 			done
 			wait
-		' "$base" "$admin_password" > /dev/null && break
+		' "$base" > /dev/null && break
 	docker rm -f "$prefix-redis" > /dev/null 2>&1 || true
 	if [ "$attempt" = 10 ]; then
 		echo 'ci-datastores: Redis did not start on any ports' >&2
@@ -143,7 +144,7 @@ for attempt in $(seq 1 10); do
 done
 
 redis_admin() {
-	docker exec -e REDISCLI_AUTH="$admin_password" "$prefix-redis" redis-cli -p "$@"
+	REDISCLI_AUTH="$admin_password" docker exec -e REDISCLI_AUTH "$prefix-redis" redis-cli -p "$@"
 }
 node_answers() {
 	redis_admin "$1" ping | grep -qx PONG
@@ -154,7 +155,7 @@ cluster_is_ok() {
 for i in 1 2 3; do
 	wait_for "$prefix-redis" "Redis node $i never answered" node_answers "$((base + i))"
 done
-docker exec -e REDISCLI_AUTH="$admin_password" "$prefix-redis" \
+REDISCLI_AUTH="$admin_password" docker exec -e REDISCLI_AUTH "$prefix-redis" \
 	redis-cli --cluster create "127.0.0.1:$((base + 1))" "127.0.0.1:$((base + 2))" "127.0.0.1:$((base + 3))" \
 	--cluster-replicas 0 --cluster-yes > /dev/null
 

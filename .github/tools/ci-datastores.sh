@@ -97,13 +97,15 @@ if $mongo; then
 	owner_password="$value"
 	new_password
 	rw_password="$value"
-	mongo_eval "
+	# The passwords go in through the environment: as part of --eval they would show in the process list of the host.
+	CI_ROOT_PWD="$root_password" CI_OWNER_PWD="$owner_password" CI_RW_PWD="$rw_password" \
+		docker exec -e CI_ROOT_PWD -e CI_OWNER_PWD -e CI_RW_PWD "$prefix-mongo" mongosh --quiet --eval "
 		const admin = db.getSiblingDB('admin')
-		admin.createUser({ user: 'ciRoot', pwd: '$root_password', roles: [{ role: 'root', db: 'admin' }] })
-		admin.auth('ciRoot', '$root_password')
+		admin.createUser({ user: 'ciRoot', pwd: process.env.CI_ROOT_PWD, roles: [{ role: 'root', db: 'admin' }] })
+		admin.auth('ciRoot', process.env.CI_ROOT_PWD)
 		const target = db.getSiblingDB('$name')
-		target.createUser({ user: 'ciOwner', pwd: '$owner_password', roles: [{ role: 'dbOwner', db: '$name' }] })
-		target.createUser({ user: 'ciRw', pwd: '$rw_password', roles: [{ role: 'readWrite', db: '$name' }] })
+		target.createUser({ user: 'ciOwner', pwd: process.env.CI_OWNER_PWD, roles: [{ role: 'dbOwner', db: '$name' }] })
+		target.createUser({ user: 'ciRw', pwd: process.env.CI_RW_PWD, roles: [{ role: 'readWrite', db: '$name' }] })
 	" > /dev/null
 
 	# directConnection: the one member announces its port inside the container, not the published one.

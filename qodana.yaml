@@ -192,3 +192,7 @@ exclude:
 #Install IDE plugins before Qodana execution (Applied in CI/CD pipeline)
 #plugins:
 #  - id: <plugin.id> #(plugin id can be found at https://plugins.jetbrains.com)
+
+# No cap on the memory of the TypeScript service that the inspections ask for types: Qodana starts it with 1024 MB. In MB.
+properties:
+  '-Dtypescript.service.node.defaultMemoryLimit': '1048576'

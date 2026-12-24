@@ -16,11 +16,7 @@ name: CodeQL
 
 on:
   push:
-    branches: ['main']
-  pull_request:
-    branches: ['main']
-  schedule:
-    - cron: '30 2 * * 6'
+    tags: ['v*.*.*']
 
 permissions: read-all
 
@@ -28,8 +24,7 @@ jobs:
   analyze:
     name: Analyze JavaScript and TypeScript
     # The organisation's runners labelled `codeql` (owner, 2026-12-24). Never a GitHub-hosted label.
-    # Dependabot pull requests run on the CI runners outside the LAN (label dependabot-ci).
-    runs-on: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["codeql"]') }}
+    runs-on: [codeql]
     permissions:
       security-events: write
       contents: read

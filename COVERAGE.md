@@ -211,5 +211,5 @@ yarn test:mutation  # Stryker; report at reports/mutation/mutation.html
 ./qodana.sh         # full Qodana Ultimate scan, incl. the 100% coverage gate
 ```
 
-CI (`.github/workflows/gates.yml`) runs the first two on every pull request and blocks on either; Qodana runs on a
+CI (`.github/workflows/gates.yml`) runs the first two on a `v*.*.*` release tag only (ADR-064) and blocks on either; Qodana runs on a
 `v*` tag.

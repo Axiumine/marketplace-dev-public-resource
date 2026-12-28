@@ -25,6 +25,11 @@ REDIS_DB3_PORT=6379
 REDIS_USERNAME=
 REDIS_PASSWORD=
 REDIS_KEY=marketplaceDev:
+# Milliseconds RedisConnect waits for the first connect() (koa-utils 12). 30000 is also what an absent line means, so
+# this makes the default visible rather than changing it. A Redis that cannot be reached, or a wrong password on a
+# single client, now ends the boot after this long (reported to Sentry once, then the process exits and systemd
+# restarts it) instead of waiting for ever. `0` brings the endless wait back.
+REDIS_CONNECT_TIMEOUT=30000
 
 MONGODB_URI=mongodb+srv://adminxxx:pwd@rs0.gio.lan/testRnApollo?ssl=false
 

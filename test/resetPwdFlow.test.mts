@@ -48,7 +48,7 @@ describe('resetPwdFlow', () => {
   // (every key differs from undefined), and the explicit key count fails even in the pathological
   // case where a mutant swaps the whole map for a different 8-key object.
   it('passes the Marketplace path map, and nothing but it', () => {
-    expect(Object.keys(RESET_PWD_PATHS)).toHaveLength(8)
+    expect(Object.keys(RESET_PWD_PATHS)).toHaveLength(9)
     expect(RESET_PWD_PATHS).toEqual({
       email: 'login.email',
       password: 'login.password',
@@ -69,6 +69,22 @@ describe('resetPwdFlow', () => {
       disabled: 'disabled',
       resetClear: ['resetPwd']
     })
+  })
+
+  // ⚠️ Two refusals of koa-utils 12 defaults, pinned because each one's absence is a different silent failure.
+  //
+  // `valid: undefined`: a completed reset sets an address-verified flag in the same `$set` as the password, at
+  // `account.email.valid` unless told otherwise, and shopOwner has no such path. `toEqual` above treats an absent
+  // key and an `undefined` one alike, so the key's *presence* is asserted here: absent, the flow falls back to the
+  // default. (`Object.hasOwn`, because `toHaveProperty('valid', undefined)` is satisfied by a missing key.)
+  //
+  // `revokeSessions: false`: left out, the flow writes a per-account revoke mark that this platform's session
+  // check does not read, while the sessions that matter are ended by `endEverySession`, keyed by tier.
+  it('refuses the two koa-utils 12 defaults: no address-verified write, no package session revoke', () => {
+    expect(Object.hasOwn(RESET_PWD_PATHS, 'valid')).toBe(true)
+    expect(RESET_PWD_PATHS.valid).toBeUndefined()
+    expect(createResetPwdFlow.mock.calls[0][0].paths).toBe(RESET_PWD_PATHS)
+    expect(createResetPwdFlow.mock.calls[0][0].revokeSessions).toBe(false)
   })
 
   // Regression guard. koa-utils 5.4.0 answers null for a deleted or disabled account, but it reads

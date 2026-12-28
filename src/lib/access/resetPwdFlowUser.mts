@@ -15,6 +15,11 @@ import { User } from '@axiumine/marketplace-common/models/MongoDB/User'
  * `resetClear` is the container, not the two leaf paths above it, and for the same reason it is on the
  * shop owner: the migration declares `resetPwd` with `required: ['resetDateReq', 'resetHash']` under a
  * strict validator, so unsetting one member leaves a document the database rejects.
+ *
+ * `valid: undefined` is the one key that is a refusal rather than a path: since koa-utils 12 a completed reset
+ * also sets an address-verified flag, at `account.email.valid` by default, a path `user` does not have. `undefined`
+ * writes nothing, so a reset changes the password and leaves the address as verified as it was. The key must be
+ * written out; leaving it out falls back to that default. The same reasoning is on `RESET_PWD_PATHS`.
  */
 export const RESET_PWD_PATHS_USER: IResetPwdPaths = {
   email: 'login.email',
@@ -24,7 +29,8 @@ export const RESET_PWD_PATHS_USER: IResetPwdPaths = {
   resetHash: 'resetPwd.resetHash',
   deleted: 'deleted',
   disabled: 'disabled',
-  resetClear: ['resetPwd']
+  resetClear: ['resetPwd'],
+  valid: undefined
 }
 
 /**
@@ -67,7 +73,11 @@ const RESET_PATH_USER = '/reset-password/confirm#'
 const flow = createResetPwdFlow({
   model: User,
   paths: RESET_PWD_PATHS_USER,
-  mailer: createResetPwdMailer(process.env.APP_DOMAIN_USER, RESET_PATH_USER)
+  mailer: createResetPwdMailer(process.env.APP_DOMAIN_USER, RESET_PATH_USER),
+  // ⚠️ `false`, not the package default: the sessions are ended by `endEverySession` after the flow returns, keyed
+  // by tier. The default would write a revoke mark per account id that nothing on this platform reads
+  // (see `resetPwdFlow.mts`).
+  revokeSessions: false
 })
 
 /** Reset request for a customer: sends the link on the storefront domain. */

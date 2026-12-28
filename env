@@ -92,9 +92,7 @@ MONGO_TEST_PWDDBRW=
 
 MONGO_TEST_DB=dbMarketplaceTestPublicRes
 
-
 NODE_ENV=development
-
 
 UPLOAD_DIR=/media/xxx
 
@@ -173,10 +171,3 @@ TURNSTILE_SECRET=
 # Optional: an empty or missing DSN leaves the Sentry SDK inert and the service still boots.
 # Deliberately absent from REQUIRED_ENV_VARS in src/index.mts — do not add it back.
 DSN="https://xxxxxxxxxxxxxx@bugsink.lan/1"
-
-
-# ── Qodana Ultimate Plus ──────────────────────────────────────────────────────
-# Project token from https://qodana.cloud (project settings → token).
-# Required by the local pre-merge gate to run the paid `jetbrains/qodana-js:2026.2`
-# linter and to enable coverage / license-audit / taint inspections.
-QODANA_TOKEN=

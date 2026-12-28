@@ -39,7 +39,7 @@ red means the work is not done, not that the number is wrong.
 | Local test run | `vitest.config.mts` → `test.coverage.thresholds` | `yarn test:cov` exits non-zero if any metric < 100% |
 | Coverage file audit | `scripts/coverage-audit.mjs` | the same `yarn test:cov` exits non-zero if a source file `coverage.include` gates is absent from the report and unnamed |
 | Local mutation run | `stryker.config.mjs` → `thresholds.break` | `yarn test:mutation` exits non-zero if the score < 100 |
-| Qodana scan gate | `qodana.yaml` → `failureConditions.testCoverageThresholds` (`total`/`fresh` = 100) | the CI `qodana` job (on a `v*` tag), or a manual `./qodana.sh`, fails if coverage < 100% |
+| Qodana scan gate | `qodana.yaml` → `failureConditions.testCoverageThresholds` (`total`/`fresh` = 100) | the CI `qodana` job (on a `v*` tag) fails if coverage < 100% |
 | CI `gates` job | `.github/workflows/gates.yml` | fails if `yarn lint:check`, `yarn typecheck`, `yarn test:cov` **or** `yarn test:mutation` fails |
 | Git `pre-commit` / `pre-push` | `.githooks/` | type check (`pre-commit` also lints the staged files): no tests, coverage, mutation or Qodana |
 
@@ -74,9 +74,7 @@ it with the reason it can never have one.
 
 Qodana runs once per release (2026-12-23): the `qodana` job of `.github/workflows/gates.yml`, on a `v*` tag, after
 `gates`, reading the `coverage/lcov.info` that job uploaded. It takes `QODANA_TOKEN` from Infisical (project
-`marketplace`, folder `/<repo name>`) with the job's OIDC token. No hook runs it. For a manual scan, put a
-`QODANA_TOKEN` in `.env` or export it, run `yarn test:cov`, then `SKIP_TESTS=1 ./qodana.sh`: the script alone
-regenerates coverage and swallows a test failure.
+`marketplace`, folder `/<repo name>`) with the job's OIDC token. No hook runs it and nothing runs it by hand (ADR-065).
 
 ## Two projects, one coverage report
 
@@ -208,7 +206,6 @@ unnoticed. The fix, in `test/schema.test.mts`, spies on `console.debug` and asse
 ```bash
 yarn test:cov       # coverage + threshold check (the source of truth)
 yarn test:mutation  # Stryker; report at reports/mutation/mutation.html
-./qodana.sh         # full Qodana Ultimate scan, incl. the 100% coverage gate
 ```
 
 CI (`.github/workflows/gates.yml`) runs the first two on a `v*.*.*` release tag only (ADR-064) and blocks on either; Qodana runs on a

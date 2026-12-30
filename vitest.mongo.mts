@@ -156,4 +156,5 @@ export function buildTestMongoUrl(role: 'owner' | 'rw'): string {
  * keeps the data keys from outliving the key that wrapped them.
  */
 export const TEST_CSFLE_KEY_VAULT_NAMESPACE = `${TEST_DB}.__keyVault`
-export const TEST_CSFLE_MASTER_KEY_PATH = join(tmpdir(), `csfle-itest-${TEST_DB}.key`)
+// One file per user: the runners of one host share the temporary folder, and only its writer may open the file.
+export const TEST_CSFLE_MASTER_KEY_PATH = join(tmpdir(), `csfle-itest-${TEST_DB}-${process.getuid?.() ?? 0}.key`)

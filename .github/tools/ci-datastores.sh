@@ -166,7 +166,9 @@ user_password="$value"
 for i in 1 2 3; do
 	wait_for "$prefix-redis" 'the cluster never reached cluster_state:ok' cluster_is_ok "$((base + i))"
 	# ACLs are per node. The keys are held to the namespace the integration suites use.
-	answer="$(redis_admin "$((base + i))" ACL SETUSER itest reset on ">$user_password" '~marketplaceDev:itest:*' '&*' '+@all')"
+	# The password is the last rule and goes in on stdin (-x): as an argument it would show in the process list of the host.
+	answer="$(printf '%s' ">$user_password" | REDISCLI_AUTH="$admin_password" docker exec -i -e REDISCLI_AUTH "$prefix-redis" \
+		redis-cli -p "$((base + i))" -x ACL SETUSER itest reset on '~marketplaceDev:itest:*' '&*' '+@all')"
 	[ "$answer" = OK ] || {
 		echo "ci-datastores: ACL SETUSER failed on node $i" >&2
 		exit 1

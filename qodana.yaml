@@ -5,7 +5,7 @@
 version: '1.0'
 
 # Full Ultimate inspection set: code quality + SAST / taint dataflow.
-# Ultimate & Ultimate Plus features unlock via QODANA_TOKEN (see .env, run via ./qodana.sh).
+# Ultimate & Ultimate Plus features unlock via QODANA_TOKEN, which the CI `qodana` job reads from Infisical.
 profile:
   name: qodana.recommended
 

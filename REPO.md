@@ -33,9 +33,7 @@ the lint check reads all three.
 
 Qodana runs once per release (2026-12-23): the `qodana` job of `.github/workflows/gates.yml`, on a `v*` tag, after
 `gates`, reading the `coverage/lcov.info` that job uploaded. It takes `QODANA_TOKEN` from Infisical (project
-`marketplace`, folder `/<repo name>`) with the job's OIDC token. No hook runs it. For a manual scan, put a
-`QODANA_TOKEN` in `.env` or export it, run `yarn test:cov`, then `SKIP_TESTS=1 ./qodana.sh`: the script alone
-regenerates coverage and swallows a test failure.
+`marketplace`, folder `/<repo name>`) with the job's OIDC token. No hook runs it and nothing runs it by hand (ADR-065).
 
 ## Node selection
 
